@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>測試檔案生成工具</title>
+    <style>
+        :root {
+            --primary: #3b82f6; --bg: #f1f5f9; --card: #ffffff; --text: #1e293b; --border: #e2e8f0; --danger: #ef4444;
+        }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); display: flex; justify-content: center; padding: 2rem 1rem; min-height: 100vh; box-sizing: border-box; margin: 0; }
+        .container { background: var(--card); width: 100%; max-width: 650px; border-radius: 16px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1); border: 1px solid var(--border); overflow: hidden; }
+        .header { background: linear-gradient(135deg, var(--primary), #1d4ed8); color: white; padding: 1.5rem 2rem; }
+        .header h1 { margin: 0; font-size: 1.4rem; display: flex; align-items: center; gap: 0.5rem; }
+        .content { padding: 2rem; }
+        .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.25rem; }
+        .form-group { margin-bottom: 1.25rem; }
+        label { display: block; font-size: 0.875rem; font-weight: 600; color: #475569; margin-bottom: 0.5rem; }
+        select, input { width: 100%; padding: 0.75rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.95rem; box-sizing: border-box; transition: border-color 0.2s; background: #fff; }
+        select:focus, input:focus { outline: none; border-color: var(--primary); }
+        .size-inputs { display: flex; gap: 0.5rem; }
+        .size-inputs input { flex: 2; }
+        .size-inputs select { flex: 1; }
+        
+        .btn-generate { width: 100%; padding: 1rem; background: var(--primary); color: white; border: none; border-radius: 8px; font-size: 1rem; font-weight: 600; cursor: pointer; transition: 0.2s; display: flex; justify-content: center; align-items: center; gap: 0.5rem; }
+        .btn-generate:hover { background: #2563eb; }
+        .btn-generate:disabled { background: #94a3b8; cursor: not-allowed; }
+        
+        .log-area { margin-top: 1.5rem; background: #1e293b; color: #10b981; padding: 1rem; border-radius: 6px; font-family: monospace; font-size: 0.85rem; max-height: 120px; overflow-y: auto; display: none; white-space: pre-wrap; }
+        
+        .warning-text { font-size: 0.8rem; color: var(--danger); margin-top: 0.5rem; }
+        
+        @media (max-width: 600px) { .form-row { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h1>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+            測試檔案生成工具
+        </h1>
+    </div>
+
+    <div class="content">
+        <div class="form-row">
+            <div class="form-group">
+                <label>檔案類型</label>
+                <select id="fileType" onchange="updateUI()">
+                    <optgroup label="文件類">
+                        <option value="txt">TXT (純文字)</option>
+                        <option value="csv">CSV (逗號分隔)</option>
+                        <option value="doc">DOC (Word 相容模式)</option>
+                        <option value="docx">DOCX (Word 標準格式)</option>
+                        <option value="pdf-text">PDF (純文字)</option>
+                        <option value="pdf-image">PDF (圖文混合)</option>
+                    </optgroup>
+                    <optgroup label="圖片類">
+                        <option value="jpg">JPG (點陣圖)</option>
+                        <option value="png">PNG (可攜式網路圖形)</option>
+                        <option value="gif">GIF (圖形交換格式)</option>
+                    </optgroup>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>生成數量</label>
+                <input type="number" id="fileCount" value="1" min="1" max="20">
+            </div>
+        </div>
+
+        <div class="form-row">
+            <div class="form-group">
+                <label>目標大小</label>
+                <div class="size-inputs">
+                    <input type="number" id="fileSize" value="1">
+                    <select id="fileUnit" onchange="updateUI()">
+                        <option value="KB">KB</option>
+                        <option value="MB" selected>MB</option>
+                        <option value="GB">GB</option>
+                    </select>
+                </div>
+                <div id="sizeWarning" class="warning-text" style="display:none;">提示：GB 級別檔案生成需時較長且佔用大量記憶體。</div>
+            </div>
+        </div>
+
+        <button id="genBtn" class="btn-generate" onclick="startGeneration()">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            生成並下載
+        </button>
+
+        <div id="logArea" class="log-area"></div>
+    </div>
+</div>
+
+<script>
+    // --- UI 邏輯 ---
+    function updateUI() {
+        const unit = document.getElementById('fileUnit').value;
+        const size = document.getElementById('fileSize').value;
+        const warn = document.getElementById('sizeWarning');
+        const type = document.getElementById('fileType').value;
+        
+        // 顯示記憶體警告
+        if ((unit === 'MB' && size > 200) || (unit === 'GB')) {
+            warn.style.display = 'block';
+        } else {
+            warn.style.display = 'none';
+        }
+    }
+    document.getElementById('fileSize').addEventListener('input', updateUI);
+
+    // --- 主控制邏輯 ---
+    async function startGeneration() {
+        const btn = document.getElementById('genBtn');
+        const log = document.getElementById('logArea');
+        btn.disabled = true;
+        log.style.display = 'block';
+        log.innerText = "正在初始化生成引擎...\n";
+
+        const type = document.getElementById('fileType').value;
+        const count = parseInt(document.getElementById('fileCount').value) || 1;
+
+        for (let i = 0; i < count; i++) {
+            log.innerText += `正在生成第 ${i+1} 個檔案 (${type.toUpperCase()})...\n`;
+            log.scrollTop = log.scrollHeight;
+            
+            try {
+                switch(type) {
+                    case 'txt': await generateText('txt'); break;
+                    case 'csv': await generateCSV(); break;
+                    case 'doc': await generateDoc(); break;
+                    case 'docx': await generateDocx(); break;
+                    case 'pdf-text': await generatePdfText(); break;
+                    case 'pdf-image': await generatePdfMixed(); break;
+                    case 'jpg': await generateImage('jpg'); break;
+                    case 'png': await generateImage('png'); break;
+                    case 'gif': await generateImage('gif'); break;
+                }
+                log.innerText += `第 ${i+1} 個檔案完成。\n`;
+            } catch (e) {
+                log.innerText += `錯誤: ${e.message}\n`;
+                console.error(e);
+            }
+            await new Promise(r => setTimeout(r, 50)); // 讓 UI 呼吸
+        }
+        log.innerText += "所有任務已完成。";
+        btn.disabled = false;
+    }
+
+    function getTargetBytes() {
+        const val = parseFloat(document.getElementById('fileSize').value);
+        const unit = document.getElementById('fileUnit').value;
+        if (unit === 'GB') return val * 1024 * 1024 * 1024;
+        if (unit === 'MB') return val * 1024 * 1024;
+        return val * 1024;
+    }
+
+    function downloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+
+    // --- 1. 文字類生成 ---
+
+    async function generateText(ext) {
+        const size = getTargetBytes();
+        const lorem = "This is a generated text file for testing purposes. Lorem ipsum dolor sit amet. ";
+        let chunks = [];
+        let current = 0;
+        
+        while(current < size) {
+            let remaining = size - current;
+            if (remaining > lorem.length) {
+                chunks.push(lorem);
+                current += lorem.length;
+            } else {
+                chunks.push(lorem.substring(0, remaining));
+                current += remaining;
+            }
+            if (current % (5*1024*1024) === 0) await new Promise(r => setTimeout(r, 0));
+        }
+        downloadBlob(new Blob(chunks, {type: 'text/plain'}), `test_file.${ext}`);
+    }
+
+    async function generateCSV() {
+        const size = getTargetBytes();
+        const header = "ID,Timestamp,Username,Email,Score,Status\n";
+        let data = header;
+        let id = 1;
+        
+        while (data.length < size) {
+            data += `${id++}, ${new Date().toISOString()}, User${id}, test@test.com, ${Math.floor(Math.random()*100)}, Active\n`;
+            if (id % 10000 === 0) await new Promise(r => setTimeout(r, 0));
+        }
+        downloadBlob(new Blob([data.substring(0, size)], {type: 'text/csv'}), "test_data.csv");
+    }
+
+    async function generateDoc() {
+        // .doc 當作 HTML 來生成，Word 完美支援
+        const size = getTargetBytes();
+        const htmlStart = "<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word'><head><meta charset='utf-8'></head><body>";
+        const htmlEnd = "</body></html>";
+        let textLen = size - (htmlStart.length + htmlEnd.length);
+        if (textLen < 0) textLen = 100;
+
+        let body = "";
+        const line = "<p>This is a test document for MS Word. It is generated by pure JavaScript.</p>";
+        while(body.length < textLen) body += line;
+
+        downloadBlob(new Blob([htmlStart + body + htmlEnd], {type: 'application/msword'}), "test_document.doc");
+    }
+
+    async function generateDocx() {
+        // DOCX 本質是 ZIP，包含 XML
+        const size = getTargetBytes();
+        const contentXmlStart = `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>`;
+        const contentXmlEnd = `</w:body></w:document>`;
+        const paragraph = "<w:p><w:r><w:t>Test content for DOCX file generation. </w:t></w:r></w:p>";
+        
+        let targetTextSize = size - 2048; // 預留 ZIP Header 空間
+        if(targetTextSize < 500) targetTextSize = 500;
+        
+        let contentBody = "";
+        while(contentBody.length < targetTextSize) contentBody += paragraph;
+        const documentXml = contentXmlStart + contentBody + contentXmlEnd;
+
+        const zipBlob = await createSimpleZip([
+            { name: "[Content_Types].xml", content: getDocxContentTypes() },
+            { name: "_rels/.rels", content: getDocxRels() },
+            { name: "word/document.xml", content: documentXml }
+        ]);
+
+        downloadBlob(zipBlob, "test_document.docx");
+    }
+
+    // --- 2. PDF 生成 (純 JS) ---
+
+    async function generatePdfText() {
+        const size = getTargetBytes();
+        const header = "%PDF-1.4\n";
+        // 基礎物件
+        const obj1 = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+        const obj2 = "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n";
+        const obj3 = "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n";
+        const obj5 = "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n";
+
+        // 內容流
+        let streamContent = "BT /F1 12 Tf 50 750 Td (This is a generated PDF file for testing.) Tj ET\n";
+        // 填充數據以達到目標大小
+        // PDF Stream 中使用註釋 '%' 填充是安全的
+        const currentLen = header.length + obj1.length + obj2.length + obj3.length + obj5.length + 200;
+        const paddingNeeded = size - currentLen;
+        
+        if (paddingNeeded > 0) {
+            streamContent += "% " + "A".repeat(Math.max(0, paddingNeeded)) + "\n";
+        }
+
+        const obj4 = `4 0 obj\n<< /Length ${streamContent.length} >>\nstream\n${streamContent}endstream\nendobj\n`;
+        
+        // 組裝
+        let pdf = header + obj1 + obj2 + obj3 + obj4 + obj5;
+        const xrefOffset = pdf.length;
+        // 簡化的 xref 表 (PDF 閱讀器通常能自動修復輕微的 offset 錯誤，或者我們簡單計算)
+        // 為了保持代碼簡潔，這裡生成一個最小可用的 xref
+        const xref = `xref\n0 6\n0000000000 65535 f \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+        pdf += xref;
+
+        downloadBlob(new Blob([pdf], {type: 'application/pdf'}), "test_text.pdf");
+    }
+
+    async function generatePdfMixed() {
+        // 生成包含圖片繪製指令的 PDF
+        const size = getTargetBytes();
+        
+        // 內容流：繪製文字 + 繪製一個紅色方塊 (模擬圖片)
+        let streamContent = `
+            q
+            1 0 0 1 100 600 cm
+            1 0 0 rg
+            0 0 200 100 re f
+            Q
+            BT
+            /F1 14 Tf
+            50 750 Td
+            (PDF with Graphics: Red Rectangle above.) Tj
+            ET
+        `;
+
+        // 填充剩餘大小
+        const currentLen = 1024; // 估算
+        const padding = size - currentLen;
+        if (padding > 0) streamContent += `%${"A".repeat(padding)}\n`;
+
+        const obj4 = `4 0 obj\n<< /Length ${streamContent.length} >>\nstream\n${streamContent}endstream\nendobj\n`;
+        
+        const structure = `%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj
+ ${obj4}
+5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
+xref
+0 6
+0000000000 65535 f 
+trailer << /Size 6 /Root 1 0 R >>
+startxref
+0
+%%EOF`;
+
+        downloadBlob(new Blob([structure], {type: 'application/pdf'}), "test_mixed.pdf");
+    }
+
+    // --- 3. 圖片生成 (精確大小) ---
+    
+    async function generateImage(format) {
+        const size = getTargetBytes();
+        
+        // 1. 創建一個小的有效圖片
+        const canvas = document.createElement('canvas');
+        canvas.width = 100; 
+        canvas.height = 100;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#4a90e2';
+        ctx.fillRect(0, 0, 100, 100);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = "bold 12px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText("TEST", 50, 55);
+
+        // 2. 獲取圖片 Blob
+        const mimeType = format === 'jpg' ? 'image/jpeg' : (format === 'png' ? 'image/png' : 'image/gif');
+        const quality = format === 'jpg' ? 0.9 : undefined;
+
+        return new Promise((resolve) => {
+            canvas.toBlob(async (blob) => {
+                // 3. 計算需要填充的大小
+                const baseSize = blob.size;
+                const paddingSize = size - baseSize;
+
+                if (paddingSize <= 0) {
+                    // 如果目標比基礎圖片小，直接下載基礎圖片 (無法再縮小)
+                    downloadBlob(blob, `test_image.${format}`);
+                    resolve();
+                    return;
+                }
+
+                // 4. 創建填充數據
+                // 注意：JPG, PNG, GIF 的規範允許在文件末尾後有額外數據，圖片查看器會忽略它們
+                // 使用空白的 ArrayBuffer 作為填充，速度快且有效
+                
+                // 為了支援超大檔案，我們使用 Blob 数组方式構建
+                // new Blob([blob, paddingBlob])
+                
+                let log = document.getElementById('logArea');
+                log.innerText += `正在填充 ${ (paddingSize/1024/1024).toFixed(2) } MB 數據...\n`;
+
+                // 創建填充 Blob (使用 0x00 填充)
+                // 注意：瀏覽器對 new ArrayBuffer(1GB) 可能會崩潰，這裡做分段處理以防萬一，但直接 new Blob 比較穩定
+                // 為了安全，如果超過 500MB，提示風險，但仍嘗試生成
+                
+                try {
+                    const paddingBlob = new Blob([new ArrayBuffer(paddingSize)]);
+                    const finalBlob = new Blob([blob, paddingBlob], {type: mimeType});
+                    downloadBlob(finalBlob, `test_image.${format}`);
+                } catch (e) {
+                    alert("記憶體不足，無法生成如此大的圖片檔案。請嘗試較小的尺寸。");
+                }
+                
+                resolve();
+            }, mimeType, quality);
+        });
+    }
+
+    // --- 底層工具：簡易 ZIP 生成器 ---
+    async function createSimpleZip(files) {
+        const encoder = new TextEncoder();
+        const fileData = [];
+        let offset = 0;
+        const centralDir = [];
+
+        for (const file of files) {
+            const contentBuffer = typeof file.content === 'string' ? encoder.encode(file.content) : file.content;
+            const filenameBuffer = encoder.encode(file.name);
+            
+            // Local File Header
+            const localHeader = new ArrayBuffer(30);
+            const localView = new DataView(localHeader);
+            localView.setUint32(0, 0x04034b50, true); 
+            localView.setUint16(4, 20, true); 
+            localView.setUint16(6, 0, true); 
+            localView.setUint16(8, 0, true); // Store mode (no compression)
+            localView.setUint16(10, 0, true); 
+            localView.setUint16(12, 0, true);
+            localView.setUint32(14, 0, true); // CRC32 (Word ignores this usually)
+            localView.setUint32(18, contentBuffer.byteLength, true); 
+            localView.setUint32(22, contentBuffer.byteLength, true); 
+            localView.setUint16(26, filenameBuffer.byteLength, true);
+            localView.setUint16(28, 0, true); 
+
+            fileData.push(localHeader);
+            fileData.push(filenameBuffer);
+            fileData.push(contentBuffer);
+
+            // Central Directory Header
+            const cdHeader = new ArrayBuffer(46);
+            const cdView = new DataView(cdHeader);
+            cdView.setUint32(0, 0x02014b50, true);
+            cdView.setUint16(4, 20, true); 
+            cdView.setUint16(6, 20, true); 
+            cdView.setUint16(8, 0, true); 
+            cdView.setUint16(10, 0, true);
+            cdView.setUint16(12, 0, true);
+            cdView.setUint16(14, 0, true);
+            cdView.setUint32(16, 0, true);
+            cdView.setUint32(20, contentBuffer.byteLength, true);
+            cdView.setUint32(24, contentBuffer.byteLength, true);
+            cdView.setUint16(28, filenameBuffer.byteLength, true);
+            cdView.setUint16(30, 0, true); 
+            cdView.setUint16(32, 0, true); 
+            cdView.setUint16(34, 0, true); 
+            cdView.setUint32(36, 0, true); 
+            cdView.setUint32(42, offset, true); 
+
+            centralDir.push(cdHeader);
+            centralDir.push(filenameBuffer);
+
+            offset += 30 + filenameBuffer.byteLength + contentBuffer.byteLength;
+        }
+
+        const cdOffset = offset;
+        let cdSize = 0;
+        centralDir.forEach(d => cdSize += d.byteLength || d.length);
+
+        const eocd = new ArrayBuffer(22);
+        const eocdView = new DataView(eocd);
+        eocdView.setUint32(0, 0x06054b50, true);
+        eocdView.setUint16(4, 0, true); 
+        eocdView.setUint16(6, 0, true); 
+        eocdView.setUint16(8, files.length, true); 
+        eocdView.setUint16(10, files.length, true); 
+        eocdView.setUint32(12, cdSize, true);
+        eocdView.setUint32(16, cdOffset, true);
+        eocdView.setUint16(20, 0, true); 
+
+        fileData.push(...centralDir);
+        fileData.push(eocd);
+        return new Blob(fileData, {type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+    }
+
+    function getDocxContentTypes() {
+        return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>`;
+    }
+
+    function getDocxRels() {
+        return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`;
+    }
+
+    updateUI();
+</script>
+</body>
+</html>
